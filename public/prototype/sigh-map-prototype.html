@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ko" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>내가 제일 힘들어 - 한숨 지도 & 익명 공감</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Leaflet Map CSS & JS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+  <script>
+    (function () {
+      const sources = [
+        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js',
+        'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      ];
+      let sourceIndex = 0;
+
+      window.loadLeaflet = function loadLeaflet() {
+        if (window.L) {
+          window.dispatchEvent(new Event('leaflet-ready'));
+          return;
+        }
+        if (sourceIndex >= sources.length) {
+          window.dispatchEvent(new Event('leaflet-failed'));
+          return;
+        }
+
+        const script = document.createElement('script');
+        script.src = sources[sourceIndex++];
+        script.onload = () => window.dispatchEvent(new Event('leaflet-ready'));
+        script.onerror = () => window.loadLeaflet();
+        document.head.appendChild(script);
+      };
+
+      window.loadLeaflet();
+    }());
+  </script>
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <style>
+    /* ✅ Custom Leaflet dark layer & map styles (지도 크기 및 렌더링 보장) */
+    .leaflet-container {
+      background: #090d16 !important;
+      font-family: inherit;
+    }
+
+    #map {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Canvas/iframe 환경에서는 flex 부모의 높이가 아직 계산되지 않을 수 있어
+       지도에 독립적인 최소 렌더링 영역을 보장한다. */
+    #view-map {
+      min-height: 520px;
+    }
+
+    #modal-record {
+      z-index: 1000;
+    }
+
+    .map-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 30% 25%, rgba(99, 102, 241, .2), transparent 28%),
+        linear-gradient(135deg, #111827, #090d16 55%, #1e293b);
+      color: #cbd5e1;
+      text-align: center;
+      padding: 2rem;
+    }
+
+    .map-fallback-card {
+      max-width: 26rem;
+      padding: 1.25rem;
+      border: 1px solid rgba(148, 163, 184, .2);
+      border-radius: 1rem;
+      background: rgba(15, 23, 42, .82);
+      box-shadow: 0 1rem 3rem rgba(0, 0, 0, .3);
+    }
+    
+    /* Speech Bubble Pin Style */
+    .sigh-pin-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sigh-pin {
+      position: relative;
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      color: white;
+      padding: 6px 12px;
+      border-radius: 16px;
+      box-shadow: 0 4px 15px rgba(168, 85, 247, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      animation: floatPin 3s ease-in-out infinite;
+      cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+    .sigh-pin::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 7px 7px 0;
+      border-style: solid;
+      border-color: #a855f7 transparent transparent transparent;
+    }
+    
+    /* Heat / Region Aggregation Bubble Style */
+    .region-bubble {
+      background: rgba(236, 72, 153, 0.35);
+      border: 2px solid #ec4899;
+      box-shadow: 0 0 20px rgba(236, 72, 153, 0.5);
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: bold;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(4px);
+    }
+    .region-bubble:hover {
+      transform: scale(1.1);
+      background: rgba(236, 72, 153, 0.55);
+    }
+    
+    @keyframes floatPin {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
+    /* Wave visualizer animation */
+    .wave-bar {
+      transition: height 0.1s ease;
+    }
+
+    /* Custom Leaflet Popup Overrides */
+    .leaflet-popup-content-wrapper {
+      background: transparent !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+    }
+    .leaflet-popup-tip {
+      background: #0f172a !important;
+    }
+
+    /* Scrollbar Styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col font-sans overflow-hidden select-none">
+
+  <!-- ✅ Toast Message Container (alert 대신 사용하는 사용자 알림) -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 transform -translate-y-10 opacity-0 pointer-events-none">
+    <div class="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-white/20 text-sm font-medium">
+      <i id="toast-icon" class="fa-solid fa-circle-info"></i>
+      <span id="toast-message">알림 메시지입니다.</span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="h-16 bg-slate-900/80 backdrop-blur-md border-b border-slate-800 flex items-center justify-between px-4 z-30 shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white shadow-lg shadow-purple-500/20">
+        <i class="fa-solid font-bold text-lg fa-wind"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-lg bg-gradient-to-r from-indigo-200 via-purple-200 to-pink-200 bg-clip-text text-transparent">
+          내가 제일 힘들어
+        </h1>
+        <p class="text-[11px] text-slate-400">당신의 지친 하루, 한숨으로 털어놓으세요 (익명)</p>
+      </div>
+    </div>
+
+    <!-- Record Trigger Button (Header Desktop) -->
+    <button onclick="openRecordModal()" class="hidden sm:flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white rounded-full font-medium text-sm transition shadow-lg shadow-pink-500/25 active:scale-95">
+      <i class="fa-solid fa-microphone"></i>
+      <span>한숨 내뱉기</span>
+    </button>
+  </header>
+
+  <!-- Main Content Layout -->
+  <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+
+    <!-- Sidebar Navigation Controls / Tabs -->
+    <div class="flex md:flex-col bg-slate-900/90 border-b md:border-b-0 md:border-r border-slate-800 z-20 shrink-0 justify-around md:justify-start md:p-3 md:gap-3 text-slate-400">
+      <button id="btn-tab-map" onclick="switchTab('map')" class="flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 p-2 md:p-3 rounded-xl hover:bg-slate-800 hover:text-slate-200 transition text-indigo-400 font-medium">
+        <i class="fa-solid fa-map-location-dot text-lg"></i>
+        <span class="text-xs md:text-sm">한숨 지도</span>
+      </button>
+      <button id="btn-tab-rank" onclick="switchTab('rank')" class="flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 p-2 md:p-3 rounded-xl hover:bg-slate-800 hover:text-slate-200 transition">
+        <i class="fa-solid fa-trophy text-lg"></i>
+        <span class="text-xs md:text-sm">한숨 랭킹</span>
+      </button>
+      <button id="btn-tab-feed" onclick="switchTab('feed')" class="flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 p-2 md:p-3 rounded-xl hover:bg-slate-800 hover:text-slate-200 transition">
+        <i class="fa-solid fa-headphones text-lg"></i>
+        <span class="text-xs md:text-sm">한숨 피드</span>
+      </button>
+    </div>
+
+    <!-- VIEW 1: MAP VIEW -->
+    <div id="view-map" class="flex-1 relative h-full w-full overflow-hidden">
+      <!-- Leaflet Canvas Map -->
+      <div id="map"></div>
+
+      <!-- Map Mode Switch Floating Widget -->
+      <div class="absolute top-4 left-4 z-20 bg-slate-900/90 backdrop-blur-md p-2.5 rounded-2xl border border-slate-800 shadow-xl flex items-center gap-3">
+        <span class="text-xs text-slate-300 font-medium pl-1">표시 모드:</span>
+        <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <button id="mode-pin" onclick="setMapMode('pin')" class="px-3 py-1 rounded-lg text-xs font-medium transition bg-indigo-600 text-white shadow">
+            <i class="fa-solid fa-location-dot mr-1"></i> 개별 핀
+          </button>
+          <button id="mode-cluster" onclick="setMapMode('cluster')" class="px-3 py-1 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+            <i class="fa-solid fa-chart-pie mr-1"></i> 지역구 버블
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Status Overlay -->
+      <div class="absolute bottom-6 right-4 z-20 bg-slate-900/90 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-800 shadow-xl flex items-center gap-4 text-xs text-slate-300 hidden sm:flex">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse"></span>
+          <span>오늘 전국 한숨: <strong id="total-sigh-count" class="text-pink-400">1,248개</strong></span>
+        </div>
+        <div class="h-3 w-px bg-slate-700"></div>
+        <div>최대 집중 지역: <strong id="top-region-name" class="text-purple-400">서울 강남구</strong></div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: RANKINGS VIEW -->
+    <div id="view-rank" class="hidden flex-1 h-full w-full overflow-y-auto p-4 md:p-8 bg-slate-950">
+      <div class="max-w-4xl mx-auto space-y-8">
+        <!-- Header banner -->
+        <div class="p-6 rounded-3xl bg-gradient-to-r from-indigo-900/40 via-purple-900/40 to-slate-900 border border-purple-500/20 shadow-xl relative overflow-hidden">
+          <div class="relative z-10">
+            <h2 class="text-2xl font-bold text-white mb-2">🏆 대한민국 한숨 종합 순위</h2>
+            <p class="text-slate-300 text-sm">가장 지쳐있는 지역구와 이번 주 가장 깊은 공감을 받은 한숨 소리입니다.</p>
+          </div>
+          <i class="fa-solid fa-cloud-moon absolute -right-4 -bottom-4 text-8xl text-purple-500/10"></i>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- District Ranking -->
+          <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-slate-100 flex items-center gap-2">
+                <i class="fa-solid fa-map-pin text-pink-500"></i> 지역구별 한숨 순위
+              </h3>
+              <span class="text-xs text-slate-400">실시간 기준</span>
+            </div>
+            <div id="district-rank-list" class="space-y-2.5 flex-1">
+              <!-- JS Populated -->
+            </div>
+          </div>
+
+          <!-- Weekly Top Sighs -->
+          <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-slate-100 flex items-center gap-2">
+                <i class="fa-solid fa-heart text-purple-500"></i> 이번 주 Best 공감 한숨
+              </h3>
+              <span class="text-xs text-slate-400">공감수 기준</span>
+            </div>
+            <div id="weekly-top-list" class="space-y-3 flex-1">
+              <!-- JS Populated -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: LIVE FEED VIEW -->
+    <div id="view-feed" class="hidden flex-1 h-full w-full overflow-y-auto p-4 md:p-8 bg-slate-950">
+      <div class="max-w-2xl mx-auto space-y-4">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-xl font-bold text-white">🎧 실시간 한숨 소리 피드</h2>
+            <p class="text-xs text-slate-400">익명으로 올라온 타인의 한숨을 듣고 따뜻한 토닥임(공감)을 남겨주세요.</p>
+          </div>
+          <span class="px-3 py-1 bg-slate-800 text-slate-300 rounded-full text-xs border border-slate-700">100% 익명 보장</span>
+        </div>
+
+        <div id="feed-list" class="space-y-3">
+          <!-- JS Populated -->
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Mobile Floating Record Button -->
+  <button onclick="openRecordModal()" class="sm:hidden fixed bottom-6 right-6 z-30 w-14 h-14 bg-gradient-to-r from-pink-500 to-purple-600 rounded-full text-white shadow-2xl flex items-center justify-center text-xl active:scale-90 transition shadow-pink-500/50 border border-white/20">
+    <i class="fa-solid fa-microphone"></i>
+  </button>
+
+  <!-- RECORD MODAL -->
+  <div id="modal-record" class="fixed inset-0 bg-slate-950/95 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-3xl p-6 shadow-2xl relative space-y-6">
+      
+      <button onclick="closeRecordModal()" class="absolute top-5 right-5 text-slate-400 hover:text-white text-xl">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <div class="text-center space-y-1">
+        <h3 class="text-xl font-bold text-white">한숨 내뱉기 💨</h3>
+        <p class="text-xs text-slate-400">오늘 당신을 힘들게 한 일, 짧은 한숨에 실어 보내세요.</p>
+      </div>
+
+      <!-- Audio Recording Box -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl p-6 flex flex-col items-center justify-center space-y-4">
+        
+        <!-- Waveform Visualizer Display -->
+        <div class="w-full h-16 flex items-center justify-center gap-1.5 px-4" id="visualizer-container">
+          <div class="w-1.5 h-4 bg-purple-500/30 rounded-full wave-bar"></div>
+          <div class="w-1.5 h-8 bg-purple-500/50 rounded-full wave-bar"></div>
+          <div class="w-1.5 h-12 bg-purple-500 rounded-full wave-bar"></div>
+          <div class="w-1.5 h-6 bg-purple-500/50 rounded-full wave-bar"></div>
+          <div class="w-1.5 h-3 bg-purple-500/30 rounded-full wave-bar"></div>
+        </div>
+
+        <!-- Timer / Status -->
+        <div id="record-status" class="text-sm font-mono text-pink-400">버튼을 눌러 녹음을 시작하세요</div>
+
+        <!-- Record Button -->
+        <div class="flex items-center gap-4">
+          <button id="btn-record-action" onclick="toggleRecording()" class="w-16 h-16 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white flex items-center justify-center text-2xl shadow-xl shadow-pink-500/30 transition transform hover:scale-105 active:scale-95">
+            <i id="record-icon" class="fa-solid fa-microphone"></i>
+          </button>
+          
+          <button id="btn-play-preview" onclick="playPreviewAudio()" class="hidden w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-purple-300 hover:text-white flex items-center justify-center text-lg">
+            <i id="preview-icon" class="fa-solid fa-play"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Settings / Options -->
+      <div class="space-y-4 text-xs">
+        <!-- Region selection -->
+        <div class="flex items-center justify-between bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          <span class="text-slate-300 flex items-center gap-2">
+            <i class="fa-solid fa-location-crosshairs text-indigo-400"></i> 등록 위치 (GPS)
+          </span>
+          <select id="select-district" class="bg-slate-900 text-purple-300 border border-slate-700 rounded-lg px-2 py-1 focus:outline-none">
+            <option value="서울 강남구">서울 강남구 (현재 위치)</option>
+            <option value="서울 마포구">서울 마포구</option>
+            <option value="서울 관악구">서울 관악구</option>
+            <option value="성남시 분당구">성남시 분당구</option>
+            <option value="수원시 팔달구">수원시 팔달구</option>
+            <option value="부산 해운대구">부산 해운대구</option>
+            <option value="대전 유성구">대전 유성구</option>
+          </select>
+        </div>
+
+        <!-- Anonymous Consent -->
+        <label class="flex items-start gap-2 text-slate-400 cursor-pointer p-1">
+          <input type="checkbox" id="check-consent" checked class="mt-0.5 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500">
+          <span>(필수) 익명으로 다른 사람들에게 내 한숨 소리를 들려주는 것에 동의합니다.</span>
+        </label>
+      </div>
+
+      <!-- Submit Button -->
+      <button id="btn-submit-sigh" onclick="submitSigh()" class="w-full py-3.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:opacity-95 text-white font-bold rounded-2xl transition shadow-lg shadow-purple-500/25 active:scale-98">
+        지도로 한숨 날려보내기 💨
+      </button>
+
+    </div>
+  </div>
+
+  <!-- AUDIO PLAYER BAR (Floating Bottom Player) -->
+  <div id="player-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-purple-500/30 backdrop-blur-lg px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 text-white min-w-[320px] max-w-lg hidden">
+    <button id="bar-play-btn" onclick="togglePlayerPlayback()" class="w-10 h-10 rounded-full bg-purple-600 text-white flex items-center justify-center shrink-0">
+      <i id="bar-play-icon" class="fa-solid fa-play"></i>
+    </button>
+    <div class="flex-1 min-w-0">
+      <div class="flex justify-between text-xs mb-1">
+        <span id="bar-title" class="font-medium truncate text-purple-200">익명의 한숨소리</span>
+        <span id="bar-location" class="text-slate-400 text-[11px]">서울 강남구</span>
+      </div>
+      <!-- Progress bar -->
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+        <div id="bar-progress" class="h-full bg-gradient-to-r from-purple-500 to-pink-500 w-0 transition-all"></div>
+      </div>
+    </div>
+    <button id="bar-like-btn" onclick="likeCurrentPlaying()" class="flex items-center gap-1 text-pink-400 hover:text-pink-300 px-2 py-1 rounded-lg bg-pink-500/10 border border-pink-500/20 text-xs font-semibold shrink-0">
+      <i class="fa-solid fa-heart"></i>
+      <span id="bar-like-count">0</span>
+    </button>
+  </div>
+
+  <!-- SCRIPT LOGIC -->
+  <script>
+    // ✅ 1. DATA MODELS & INITIAL STATE
+    const mockSighs = [
+      { id: 1, district: "서울 강남구", lat: 37.4979, lng: 127.0276, user: "지친 퇴근길 직장인", likes: 142, time: "5분 전", text: "야근 3일째... 집 가고 싶다", audioUrl: null },
+      { id: 2, district: "서울 강남구", lat: 37.5080, lng: 127.0600, user: "카페 알바생 B", likes: 89, time: "12분 전", text: "주문 끊기질 않네...", audioUrl: null },
+      { id: 3, district: "서울 마포구", lat: 37.5563, lng: 126.9229, user: "취준생 3년차", likes: 210, time: "18분 전", text: "오늘도 면접 탈락 통보...", audioUrl: null },
+      { id: 4, district: "서울 마포구", lat: 37.5490, lng: 126.9130, user: "새벽 야간알바", likes: 64, time: "30분 전", text: "피곤해서 눈이 자꾸 감긴다", audioUrl: null },
+      { id: 5, district: "서울 관악구", lat: 37.4784, lng: 126.9515, user: "고시생 K", likes: 175, time: "42분 전", text: "언제쯤 합격할 수 있을까", audioUrl: null },
+      { id: 6, district: "성남시 분당구", lat: 37.3827, lng: 127.1189, user: "판교 개발자 D", likes: 312, time: "1시간 전", text: "버그가 왜 안 잡히지...", audioUrl: null },
+      { id: 7, district: "성남시 분당구", lat: 37.3910, lng: 127.1120, user: "프로젝트 리더", likes: 95, time: "1시간 전", text: "기획이 또 뒤엎어졌다", audioUrl: null },
+      { id: 8, district: "수원시 팔달구", lat: 37.2804, lng: 127.0101, user: "자영업 사장님", likes: 120, time: "2시간 전", text: "오늘 매출 손익분기점도 못 넘음", audioUrl: null },
+      { id: 9, district: "부산 해운대구", lat: 35.1631, lng: 129.1636, user: "지친 대학생", likes: 88, time: "2시간 전", text: "과제 폭탄에 잠을 못 자", audioUrl: null },
+      { id: 10, district: "대전 유성구", lat: 36.3622, lng: 127.3563, user: "대학원생 S", likes: 254, time: "3시간 전", text: "교수님 컨펌 언제 나오나", audioUrl: null }
+    ];
+
+    const districtAggregates = [
+      { name: "서울 강남구", lat: 37.5028, lng: 127.0438, count: 328 },
+      { name: "성남시 분당구", lat: 37.3868, lng: 127.1154, count: 284 },
+      { name: "서울 마포구", lat: 37.5526, lng: 126.9179, count: 215 },
+      { name: "서울 관악구", lat: 37.4784, lng: 126.9515, count: 189 },
+      { name: "대전 유성구", lat: 36.3622, lng: 127.3563, count: 142 },
+      { name: "수원시 팔달구", lat: 37.2804, lng: 127.0101, count: 98 },
+      { name: "부산 해운대구", lat: 35.1631, lng: 129.1636, count: 76 }
+    ];
+
+    // 확대할수록 더 촘촘하게 보일 상세 핀 데이터. 실제 서비스에서는 서버에서
+    // 현재 지도 bounds 안의 한숨을 페이지 단위로 받아오면 된다.
+    const detailSighs = districtAggregates.flatMap((district, districtIndex) =>
+      Array.from({ length: 40 }, (_, index) => {
+        const angle = (index / 40) * Math.PI * 2 + districtIndex * 0.37;
+        const radius = 0.004 + (index % 10) * 0.0015;
+        return {
+          id: -((districtIndex + 1) * 100 + index + 1),
+          district: district.name,
+          lat: district.lat + Math.sin(angle) * radius,
+          lng: district.lng + Math.cos(angle) * radius,
+          user: `익명의 한숨 ${districtIndex + 1}-${index + 1}`,
+          likes: 3 + ((districtIndex * 7 + index * 11) % 48),
+          time: `${index + 1}시간 전`,
+          text: "말하지 못한 마음을 조용히 내려놓았습니다.",
+          audioUrl: null
+        };
+      })
+    );
+
+    let map = null;
+    let currentMapMode = 'pin'; // 'pin' | 'cluster'
+    let pinMarkers = [];
+    let clusterMarkers = [];
+    let currentPlayingItem = null;
+    let activeAudioObj = null;
+    let audioContext = null;
+
+    // Recording State
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordedAudioBlob = null;
+    let recordedAudioUrl = null;
+    let isRecording = false;
+    let recordTimer = null;
+    let recordSeconds = 0;
+    let isRequestingMicrophone = false;
+    let mapRetryTimer = null;
+    let mapRetryStartedAt = 0;
+
+    // ✅ Toast Notification Function (alert 대체)
+    function showToast(message, icon = "fa-circle-info") {
+      const container = document.getElementById('toast-container');
+      const msgElem = document.getElementById('toast-message');
+      const iconElem = document.getElementById('toast-icon');
+
+      msgElem.innerText = message;
+      iconElem.className = `fa-solid ${icon}`;
+
+      container.classList.remove('-translate-y-10', 'opacity-0', 'pointer-events-none');
+      container.classList.add('translate-y-0', 'opacity-100');
+
+      setTimeout(() => {
+        container.classList.remove('translate-y-0', 'opacity-100');
+        container.classList.add('-translate-y-10', 'opacity-0', 'pointer-events-none');
+      }, 3000);
+    }
+
+    // ✅ 2. INITIALIZATION ON LOAD
+    window.addEventListener('DOMContentLoaded', () => {
+      initApp();
+      renderDistrictRankings();
+      renderWeeklyTopSighs();
+      renderLiveFeed();
+    });
+
+    window.addEventListener('leaflet-ready', initApp);
+    window.addEventListener('leaflet-failed', () => {
+      if (!map) showMapFallback('지도를 불러오지 못했습니다. Canvas의 외부 리소스 접근을 확인해주세요.');
+    });
+
+    function initApp() {
+      if (map) return;
+
+      if (window.L) {
+        clearMapFallback();
+        initMap();
+        return;
+      }
+
+      if (!mapRetryStartedAt) mapRetryStartedAt = Date.now();
+      if (Date.now() - mapRetryStartedAt >= 5000) {
+        showMapFallback('지도를 불러오지 못했습니다. Canvas의 외부 리소스 접근을 확인해주세요.');
+        return;
+      }
+
+      clearTimeout(mapRetryTimer);
+      mapRetryTimer = setTimeout(initApp, 250);
+    }
+
+    function clearMapFallback() {
+      const fallback = document.querySelector('#map .map-fallback');
+      if (fallback) fallback.remove();
+    }
+
+    function showMapFallback(message) {
+      const mapElement = document.getElementById('map');
+      if (!mapElement || mapElement.querySelector('.map-fallback')) return;
+      mapElement.innerHTML = `
+        <div class="map-fallback">
+          <div class="map-fallback-card">
+            <div class="text-4xl mb-3">💨</div>
+            <p class="font-bold text-white mb-1">한숨 지도를 준비하지 못했어요</p>
+            <p class="text-xs text-slate-400">${message}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // ✅ 3. MAP CREATION & LEAFLET LOGIC (렌더링 보장 수정)
+    function initMap() {
+      if (!window.L || map) return;
+
+      // Korea Center
+      map = L.map('map', {
+        center: [37.5200, 126.9800],
+        zoom: 11,
+        zoomControl: false
+      });
+
+      // CartoDB Dark Mode Tile Layer
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(map);
+
+      // Add Zoom Controls to Top Right
+      L.control.zoom({ position: 'topright' }).addTo(map);
+
+      // Render Map Markers
+      renderMapPins();
+      renderClusterBubbles();
+
+      // 지도 크기 자동 보정
+      setTimeout(() => {
+        map.invalidateSize();
+      }, 300);
+
+      window.addEventListener('resize', () => {
+        if (map) map.invalidateSize();
+      });
+
+      // Zoom level listener
+      map.on('zoomend', () => {
+        const zoom = map.getZoom();
+        if (currentMapMode === 'pin') {
+          renderMapPins();
+        }
+        if (zoom <= 9 && currentMapMode !== 'cluster') {
+          setMapMode('cluster');
+        } else if (zoom > 9 && currentMapMode !== 'pin') {
+          setMapMode('pin');
+        }
+      });
+    }
+
+    // Render Individual Speech Bubble Pins (기존 마커 제거 로직 추가 ✅)
+    function renderMapPins() {
+      if (!map || !window.L) return;
+
+      pinMarkers.forEach(m => map.removeLayer(m));
+      pinMarkers = [];
+
+      getVisibleSighs().forEach(sigh => {
+        const pinIcon = L.divIcon({
+          className: 'sigh-pin-container',
+          html: `<div class="sigh-pin"><i class="fa-solid fa-wind"></i> <span>한숨</span></div>`,
+          iconSize: [60, 30],
+          iconAnchor: [30, 30]
+        });
+
+        const marker = L.marker([sigh.lat, sigh.lng], { icon: pinIcon });
+        
+        const popupContent = `
+          <div class="p-3 bg-slate-900 text-white rounded-xl border border-slate-800 space-y-2 min-w-[200px] shadow-2xl">
+            <div class="flex items-center justify-between text-xs text-purple-300">
+              <span class="font-bold">${sigh.user}</span>
+              <span class="text-slate-400">${sigh.time}</span>
+            </div>
+            <p class="text-xs text-slate-200 font-medium">"${sigh.text}"</p>
+            <div class="text-[11px] text-slate-400"><i class="fa-solid fa-location-dot"></i> ${sigh.district}</div>
+            <div class="pt-2 flex items-center justify-between border-t border-slate-800">
+              <button onclick="playSighAudio(${sigh.id})" class="px-3 py-1 bg-purple-600 hover:bg-purple-700 rounded-lg text-xs font-semibold text-white flex items-center gap-1">
+                <i class="fa-solid fa-play"></i> 듣기
+              </button>
+              <button onclick="likeSigh(${sigh.id})" class="text-pink-400 text-xs font-semibold flex items-center gap-1 hover:scale-110 transition">
+                <i class="fa-solid fa-heart"></i> <span id="like-cnt-${sigh.id}">${sigh.likes}</span>
+              </button>
+            </div>
+          </div>
+        `;
+
+        marker.bindPopup(popupContent, {
+          className: 'custom-leaflet-popup',
+          closeButton: false
+        });
+
+        pinMarkers.push(marker);
+        if (currentMapMode === 'pin') {
+          marker.addTo(map);
+        }
+      });
+    }
+
+    function getVisibleSighs() {
+      if (!map) return mockSighs;
+
+      const zoom = map.getZoom();
+      let detailCount = 0;
+      if (zoom >= 14) detailCount = detailSighs.length;
+      else if (zoom >= 13) detailCount = 90;
+      else if (zoom >= 12) detailCount = 20;
+
+      return mockSighs.concat(detailSighs.slice(0, detailCount));
+    }
+
+    // Render Scaled District Aggregate Bubbles (기존 클러스터 마커 제거 추가 ✅)
+    function renderClusterBubbles() {
+      if (!map || !window.L) return;
+
+      clusterMarkers.forEach(m => map.removeLayer(m));
+      clusterMarkers = [];
+
+      districtAggregates.forEach(district => {
+        const size = Math.min(Math.max(district.count / 4 + 40, 50), 100);
+
+        const bubbleIcon = L.divIcon({
+          className: 'region-bubble-container',
+          html: `
+            <div class="region-bubble" style="width:${size}px; height:${size}px;">
+              <span class="text-[10px] opacity-80">${district.name.split(' ')[1] || district.name}</span>
+              <span class="text-sm font-extrabold">${district.count}</span>
+            </div>
+          `,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2]
+        });
+
+        const marker = L.marker([district.lat, district.lng], { icon: bubbleIcon });
+        marker.on('click', () => {
+          map.setView([district.lat, district.lng], 12);
+          setMapMode('pin');
+        });
+
+        clusterMarkers.push(marker);
+        if (currentMapMode === 'cluster') {
+          marker.addTo(map);
+        }
+      });
+    }
+
+    // Switch Display Mode (Pins vs Bubbles)
+    function setMapMode(mode) {
+      currentMapMode = mode;
+      const btnPin = document.getElementById('mode-pin');
+      const btnCluster = document.getElementById('mode-cluster');
+
+      if (!map) {
+        initApp();
+        showToast('지도가 아직 준비되지 않았습니다. 잠시 후 다시 시도해주세요.', 'fa-triangle-exclamation');
+        return;
+      }
+
+      if (mode === 'pin') {
+        btnPin.className = "px-3 py-1 rounded-lg text-xs font-medium transition bg-indigo-600 text-white shadow";
+        btnCluster.className = "px-3 py-1 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white";
+
+        clusterMarkers.forEach(m => map.removeLayer(m));
+        pinMarkers.forEach(m => m.addTo(map));
+      } else {
+        btnCluster.className = "px-3 py-1 rounded-lg text-xs font-medium transition bg-pink-600 text-white shadow";
+        btnPin.className = "px-3 py-1 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white";
+
+        pinMarkers.forEach(m => map.removeLayer(m));
+        clusterMarkers.forEach(m => m.addTo(map));
+      }
+    }
+
+    // ✅ 4. AUDIO PLAYBACK LOGIC (실제 녹음 오디오 / 합성음 호환)
+    function playSighAudio(sighId) {
+      const item = mockSighs.find(s => s.id === sighId);
+      if (!item) return;
+
+      currentPlayingItem = item;
+      
+      const playerBar = document.getElementById('player-bar');
+      document.getElementById('bar-title').innerText = `${item.user}의 한숨`;
+      document.getElementById('bar-location').innerText = `${item.district} • ${item.time}`;
+      document.getElementById('bar-like-count').innerText = item.likes;
+      playerBar.classList.remove('hidden');
+
+      if (activeAudioObj) {
+        activeAudioObj.pause();
+        activeAudioObj = null;
+      }
+
+      const playIcon = document.getElementById('bar-play-icon');
+      const progressBar = document.getElementById('bar-progress');
+      progressBar.style.width = '0%';
+
+      if (item.audioUrl) {
+        // 실제 마이크로 녹음한 음성 파일 재생
+        activeAudioObj = new Audio(item.audioUrl);
+        playIcon.className = "fa-solid fa-pause";
+        activeAudioObj.play();
+
+        activeAudioObj.ontimeupdate = () => {
+          if (activeAudioObj.duration) {
+            const pct = (activeAudioObj.currentTime / activeAudioObj.duration) * 100;
+            progressBar.style.width = `${pct}%`;
+          }
+        };
+
+        activeAudioObj.onended = () => {
+          playIcon.className = "fa-solid fa-play";
+          progressBar.style.width = '100%';
+        };
+      } else {
+        // 시뮬레이션 숨소리 재생 (Web Audio API)
+        synthesizeSighSound();
+        playIcon.className = "fa-solid fa-pause";
+
+        let prog = 0;
+        const interval = setInterval(() => {
+          prog += 5;
+          progressBar.style.width = `${prog}%`;
+          if (prog >= 100) {
+            clearInterval(interval);
+            playIcon.className = "fa-solid fa-play";
+          }
+        }, 100);
+      }
+    }
+
+    function synthesizeSighSound() {
+      if (audioContext) audioContext.close();
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+      const bufferSize = audioContext.sampleRate * 2.0;
+      const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+      const output = buffer.getChannelData(0);
+
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = Math.random() * 2 - 1;
+      }
+
+      const whiteNoise = audioContext.createBufferSource();
+      whiteNoise.buffer = buffer;
+
+      const filter = audioContext.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(400, audioContext.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(120, audioContext.currentTime + 1.8);
+
+      const gainNode = audioContext.createGain();
+      gainNode.gain.setValueAtTime(0.01, audioContext.currentTime);
+      gainNode.gain.linearRampToValueAtTime(0.3, audioContext.currentTime + 0.3);
+      gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.9);
+
+      whiteNoise.connect(filter);
+      filter.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      whiteNoise.start();
+      whiteNoise.stop(audioContext.currentTime + 2.0);
+    }
+
+    function togglePlayerPlayback() {
+      if (currentPlayingItem) {
+        playSighAudio(currentPlayingItem.id);
+      }
+    }
+
+    function likeCurrentPlaying() {
+      if (currentPlayingItem) {
+        likeSigh(currentPlayingItem.id);
+      }
+    }
+
+    function likeSigh(id) {
+      const item = mockSighs.find(s => s.id === id);
+      if (item) {
+        item.likes += 1;
+        
+        const likeElem = document.getElementById(`like-cnt-${id}`);
+        if (likeElem) likeElem.innerText = item.likes;
+
+        const feedLikeElem = document.getElementById(`feed-like-${id}`);
+        if (feedLikeElem) feedLikeElem.innerText = item.likes;
+
+        if (currentPlayingItem && currentPlayingItem.id === id) {
+          document.getElementById('bar-like-count').innerText = item.likes;
+        }
+
+        renderWeeklyTopSighs();
+        showToast(`'${item.user}'님에게 따뜻한 공감을 보냈습니다 ❤️`, "fa-heart");
+      }
+    }
+
+    // ✅ 5. REAL MICROPHONE RECORDING LOGIC
+    async function toggleRecording() {
+      const actionBtn = document.getElementById('btn-record-action');
+      const recordIcon = document.getElementById('record-icon');
+      const statusText = document.getElementById('record-status');
+      const previewBtn = document.getElementById('btn-play-preview');
+
+      if (!isRecording) {
+        if (isRequestingMicrophone) return;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('현재 브라우저에서는 마이크 녹음을 사용할 수 없습니다.', 'fa-triangle-exclamation');
+          statusText.innerText = '마이크를 지원하는 브라우저에서 다시 시도해주세요.';
+          return;
+        }
+
+        isRequestingMicrophone = true;
+        actionBtn.disabled = true;
+        actionBtn.setAttribute('aria-busy', 'true');
+        statusText.innerText = '마이크 권한을 확인하는 중...';
+
+        try {
+          // 권한창이 응답하지 않는 환경에서 화면이 멈춘 것처럼 보이지 않게 제한시간을 둔다.
+          const stream = await Promise.race([
+            navigator.mediaDevices.getUserMedia({ audio: true }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('MIC_PERMISSION_TIMEOUT')), 8000))
+          ]);
+
+          mediaRecorder = new MediaRecorder(stream);
+          audioChunks = [];
+
+          mediaRecorder.ondataavailable = event => {
+            audioChunks.push(event.data);
+          };
+
+          mediaRecorder.onstop = () => {
+            recordedAudioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+            recordedAudioUrl = URL.createObjectURL(recordedAudioBlob);
+            previewBtn.classList.remove('hidden');
+            statusText.innerText = `녹음 완료 (${recordSeconds}초) - 들어보세요!`;
+          };
+
+          mediaRecorder.start();
+          isRecording = true;
+          recordSeconds = 0;
+
+          actionBtn.className = "w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center text-2xl shadow-xl shadow-red-500/30 animate-pulse";
+          recordIcon.className = "fa-solid fa-square";
+          statusText.innerText = "한숨을 내뱉으세요... (0초)";
+
+          recordTimer = setInterval(() => {
+            recordSeconds++;
+            statusText.innerText = `한숨 내뱉는 중... (${recordSeconds}초)`;
+            animateVisualizer();
+          }, 1000);
+
+        } catch (err) {
+          const message = err?.message === 'MIC_PERMISSION_TIMEOUT'
+            ? '마이크 권한 응답이 없어 녹음을 시작하지 못했습니다.'
+            : '마이크 접근 권한이 필요합니다.';
+          showToast(message, 'fa-triangle-exclamation');
+          statusText.innerText = '버튼을 눌러 녹음을 시작하세요';
+        } finally {
+          isRequestingMicrophone = false;
+          actionBtn.disabled = false;
+          actionBtn.removeAttribute('aria-busy');
+        }
+      } else {
+        mediaRecorder.stop();
+        mediaRecorder.stream.getTracks().forEach(track => track.stop());
+        isRecording = false;
+        clearInterval(recordTimer);
+
+        actionBtn.className = "w-16 h-16 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 text-white flex items-center justify-center text-2xl shadow-xl shadow-pink-500/30";
+        recordIcon.className = "fa-solid fa-microphone";
+      }
+    }
+
+    function animateVisualizer() {
+      const bars = document.querySelectorAll('#visualizer-container .wave-bar');
+      bars.forEach(bar => {
+        const randomHeight = Math.floor(Math.random() * 40) + 10;
+        bar.style.height = `${randomHeight}px`;
+      });
+    }
+
+    function playPreviewAudio() {
+      if (recordedAudioUrl) {
+        const audio = new Audio(recordedAudioUrl);
+        audio.play();
+      }
+    }
+
+    // ✅ 지도로 한숨 날려보내기 (에러 수정 및 기능 보완 ✅)
+    function submitSigh() {
+      const consent = document.getElementById('check-consent').checked;
+      if (!consent) {
+        showToast('익명 동의 항목에 체크해주세요.', 'fa-exclamation');
+        return;
+      }
+
+      const district = document.getElementById('select-district').value;
+      const targetDistObj = districtAggregates.find(d => d.name === district) || districtAggregates[0];
+
+      // 선택된 지역구 좌표 주변 위치에 랜덤 핀 배치
+      const newSigh = {
+        id: Date.now(),
+        district: district,
+        lat: targetDistObj.lat + (Math.random() - 0.5) * 0.02,
+        lng: targetDistObj.lng + (Math.random() - 0.5) * 0.02,
+        user: "방금 등록된 한숨",
+        likes: 1,
+        time: "방금 전",
+        text: recordedAudioUrl ? "방금 직접 녹음한 한숨 소리입니다 💨" : "지친 하루의 한숨을 날려보냈습니다.",
+        audioUrl: recordedAudioUrl
+      };
+
+      // 목록 상단에 추가
+      mockSighs.unshift(newSigh);
+      
+      // 카운트 증가
+      targetDistObj.count += 1;
+
+      // 렌더링 갱신
+      renderMapPins();
+      renderClusterBubbles();
+      renderDistrictRankings();
+      renderWeeklyTopSighs();
+      renderLiveFeed();
+
+      // 모달 닫기 및 초기화
+      closeRecordModal();
+      recordedAudioUrl = null;
+      document.getElementById('btn-play-preview').classList.add('hidden');
+      document.getElementById('record-status').innerText = "버튼을 눌러 녹음을 시작하세요";
+
+      // 해당 위치로 지도 이동. 지도 로딩이 실패한 환경에서도 제출 자체는 완료한다.
+      if (map) {
+        map.setView([newSigh.lat, newSigh.lng], 12);
+        setMapMode('pin');
+      } else {
+        showMapFallback('한숨은 저장됐지만 지도 라이브러리가 로드되지 않았습니다. 페이지를 새로고침해 주세요.');
+      }
+
+      showToast('당신의 한숨이 성공적으로 지도에 공유되었습니다! 💨', 'fa-paper-plane');
+    }
+
+    // ✅ 6. RANKINGS & FEEDS RENDERERS
+    function renderDistrictRankings() {
+      const container = document.getElementById('district-rank-list');
+      const sorted = [...districtAggregates].sort((a, b) => b.count - a.count);
+
+      container.innerHTML = sorted.map((item, index) => {
+        const medalColor = index === 0 ? 'text-amber-400' : index === 1 ? 'text-slate-300' : index === 2 ? 'text-amber-600' : 'text-slate-500';
+        return `
+          <div class="flex items-center justify-between p-3 bg-slate-950/60 rounded-2xl border border-slate-800 hover:border-purple-500/30 transition">
+            <div class="flex items-center gap-3">
+              <span class="font-extrabold text-base w-6 text-center ${medalColor}">${index + 1}</span>
+              <span class="text-sm font-medium text-slate-200">${item.name}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-pink-400 font-bold">${item.count}개</span>
+              <div class="w-16 h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-purple-500 to-pink-500" style="width: ${Math.min(item.count / 3.5, 100)}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderWeeklyTopSighs() {
+      const container = document.getElementById('weekly-top-list');
+      const sorted = [...mockSighs].sort((a, b) => b.likes - a.likes).slice(0, 5);
+
+      container.innerHTML = sorted.map((item, index) => `
+        <div class="p-3 bg-slate-950/60 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-xs font-bold text-purple-400 shrink-0">TOP ${index + 1}</span>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-slate-200 truncate">${item.user}</div>
+              <div class="text-[11px] text-slate-400">${item.district}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="playSighAudio(${item.id})" class="p-2 bg-purple-600/20 text-purple-300 hover:bg-purple-600 hover:text-white rounded-xl text-xs transition">
+              <i class="fa-solid fa-play"></i>
+            </button>
+            <span class="text-xs font-bold text-pink-400 flex items-center gap-1">
+              <i class="fa-solid fa-heart"></i> ${item.likes}
+            </span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderLiveFeed() {
+      const container = document.getElementById('feed-list');
+      container.innerHTML = mockSighs.map(item => `
+        <div class="p-4 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-full bg-purple-500/20 text-purple-300 flex items-center justify-center font-bold">
+                <i class="fa-solid fa-user-secret"></i>
+              </div>
+              <span class="font-bold text-slate-200">${item.user}</span>
+            </div>
+            <span class="text-slate-500">${item.time} • ${item.district}</span>
+          </div>
+
+          <p class="text-sm text-slate-300 font-medium">"${item.text}"</p>
+
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800/60">
+            <button onclick="playSighAudio(${item.id})" class="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white rounded-xl text-xs font-semibold transition flex items-center gap-2">
+              <i class="fa-solid fa-play"></i> 한숨 소리 듣기
+            </button>
+
+            <button onclick="likeSigh(${item.id})" class="px-3 py-1.5 bg-pink-500/10 hover:bg-pink-500/20 text-pink-400 border border-pink-500/20 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-heart"></i>
+              <span>토닥이기</span>
+              <strong id="feed-like-${item.id}">${item.likes}</strong>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ✅ 7. TAB & MODAL NAVIGATION
+    function switchTab(tab) {
+      document.getElementById('view-map').classList.add('hidden');
+      document.getElementById('view-rank').classList.add('hidden');
+      document.getElementById('view-feed').classList.add('hidden');
+
+      document.getElementById('btn-tab-map').className = "flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 p-2 md:p-3 rounded-xl hover:bg-slate-800 hover:text-slate-200 transition text-slate-400";
+      document.getElementById('btn-tab-rank').className = "flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 p-2 md:p-3 rounded-xl hover:bg-slate-800 hover:text-slate-200 transition text-slate-400";
+      document.getElementById('btn-tab-feed').className = "flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 p-2 md:p-3 rounded-xl hover:bg-slate-800 hover:text-slate-200 transition text-slate-400";
+
+      if (tab === 'map') {
+        document.getElementById('view-map').classList.remove('hidden');
+        document.getElementById('btn-tab-map').classList.add('text-indigo-400', 'font-medium');
+        initApp();
+        setTimeout(() => {
+          if (map) map.invalidateSize();
+        }, 100);
+      } else if (tab === 'rank') {
+        document.getElementById('view-rank').classList.remove('hidden');
+        document.getElementById('btn-tab-rank').classList.add('text-indigo-400', 'font-medium');
+      } else if (tab === 'feed') {
+        document.getElementById('view-feed').classList.remove('hidden');
+        document.getElementById('btn-tab-feed').classList.add('text-indigo-400', 'font-medium');
+      }
+    }
+
+    function openRecordModal() {
+      document.getElementById('modal-record').classList.remove('hidden');
+    }
+
+    function closeRecordModal() {
+      if (isRecording) toggleRecording();
+      document.getElementById('modal-record').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
