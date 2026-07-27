@@ -3,9 +3,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { AboutSection } from "./AboutSection";
 import { AudienceGate } from "./AudienceGate";
 import { BuilderContent } from "./BuilderContent";
-import { CinematicVisual } from "./ProductVisuals";
+import { FeaturesSection } from "./FeaturesSection";
+import { HeroSection } from "./HeroSection";
 import { SighGlyph } from "./SighGlyph";
 import { audienceModes, type AudienceMode } from "./types";
 import { UserContent } from "./UserContent";
@@ -140,31 +142,9 @@ export function LandingExperience() {
       </header>
 
       <main id="main-content">
-        <section className="hero-section">
-          <div className="hero-glow" aria-hidden="true" />
-          <div className="hero-copy" data-hero-copy="true">
-            <p className="hero-kicker">익명 한숨 지도</p>
-            <h1>
-              <span>말하지 못한 오늘을,</span>
-              <strong>한숨으로 놓아주세요.</strong>
-            </h1>
-            <p className="hero-lead">
-              한숨 하나가 지도 위의 작은 신호가 되고,<br />서로에게 혼자가 아니라는 대답이 됩니다.
-            </p>
-            <a className="hero-scroll-cue" href="#story">한숨이 지도에 닿는 순간<span /></a>
-          </div>
-        </section>
-
-        <section className="cinematic-story" id="story">
-          <div className="cinematic-sticky">
-            <div className="story-copy">
-              <p className="story-line">한 번의 숨이</p>
-              <p className="story-line">하나의 핀이 되고</p>
-              <p className="story-line story-accent">우리 동네의 오늘이 됩니다.</p>
-            </div>
-            <CinematicVisual />
-          </div>
-        </section>
+        <HeroSection />
+        <AboutSection />
+        <FeaturesSection />
 
         {mode === "people" ? <UserContent /> : <BuilderContent />}
 
