@@ -3,21 +3,6 @@ import { builderChallenges, builderContracts, builderRoles } from "./content";
 export function BuilderContent() {
   return (
     <div className="mode-content builder-content" data-mode-content="builders">
-      <section className="editorial-section builder-intro">
-        <div className="builder-statement">
-          <p className="section-kicker">우리가 풀고 싶은 문제</p>
-          <h2>기술을 보여주기 위한 기능보다,<br />감정을 지키기 위한 판단을 만듭니다.</h2>
-        </div>
-        <div className="builder-manifesto">
-          <p>
-            한숨 하나를 지도에 올리는 일은 단순해 보입니다. 하지만 위치를 어디까지 흐릴지,
-            수많은 핀을 어떻게 보여줄지, 실시간 순위를 언제 갱신할지, 자동 필터가 놓친
-            콘텐츠를 어떻게 다룰지는 모두 제품의 태도가 됩니다.
-          </p>
-          <span>정답이 정해진 기술 스택보다, 함께 판단할 문제를 먼저 꺼냅니다.</span>
-        </div>
-      </section>
-
       <section className="challenge-section paper-section">
         <div className="section-heading compact-heading">
           <p className="section-kicker">함께 만날 기술적 도전</p>
@@ -38,7 +23,6 @@ export function BuilderContent() {
       <section className="role-section dark-section">
         <div className="section-heading role-heading">
           <p className="section-kicker">각자의 자리에서 얻는 경험</p>
-          <h2>하나의 한숨이<br />서비스가 되기까지.</h2>
         </div>
         <div className="role-grid">
           {builderRoles.map((role) => (

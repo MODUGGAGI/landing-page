@@ -31,26 +31,28 @@ test("server-renders the audience landing contract", async () => {
 
   const html = await response.text();
   assert.match(html, /<html[^>]*lang="ko"/i);
-  assert.match(html, /<title>내가 제일 힘들어 \| 익명 한숨 지도<\/title>/i);
+  assert.match(html, /<title>모두의 한숨 \| 익명 한숨 지도<\/title>/i);
   assert.match(html, /data-audience-gate="true"/);
   assert.match(html, /data-mode-switcher="true"/);
   assert.match(html, /data-hero-copy="true"/);
   assert.match(html, /data-region-overview="true"/);
   assert.match(html, /data-overview-map-art="true"/);
   assert.match(html, /data-sigh-intensity-demo="true"/);
+  assert.equal((html.match(/data-intensity-option="true"/g) ?? []).length, 1);
+  assert.match(html, /aria-pressed="true"/);
   assert.match(html, /한숨도 저마다 다르니까/);
-  assert.match(html, /작은 한숨은 작게/);
-  assert.match(html, /마음이 무거운 한숨/);
+  assert.match(html, /한숨을 녹음하면/);
+  assert.match(html, /한숨을 녹음하는 중/);
   assert.match(html, /data-detail-map-art="true"/);
-  assert.match(html, /data-map-source="\/maps\/seoul-overview\.png"/);
-  assert.match(html, /data-map-source="\/maps\/hongdae-detail\.png"/);
+  assert.match(html, /data-map-source="(?:\/landing-page\/|\/)?maps\/seoul-overview\.png"/);
+  assert.match(html, /data-map-source="(?:\/landing-page\/|\/)?maps\/hongdae-detail\.png"/);
   assert.match(html, /data-rankings-phone="true"/);
   assert.doesNotMatch(html, /data-rankings-board="true"/);
   assert.doesNotMatch(html, /phone-record-scene/);
   assert.doesNotMatch(html, /district-bubble/);
   assert.doesNotMatch(html, /collective-pins|collective-pin/);
   assert.match(html, /data-prototype-cta="true"/);
-  assert.match(html, /href="\/prototype\/sigh-map-prototype\.html"/);
+  assert.match(html, /href="(?:\/landing-page\/|\/)?prototype\/sigh-map-prototype\.html"/);
   const sighGlyphs = html.match(/data-sigh-glyph="true"/g) ?? [];
   assert.ok(sighGlyphs.length >= 9);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
@@ -70,6 +72,11 @@ test("presents rankings as an in-app phone tab", async () => {
   assert.equal(appNavigationItems.length, 3);
   assert.match(html, /data-ranking-app-nav-active="true"/);
   assert.match(html, /role="tabpanel"/);
+  assert.match(
+    html,
+    /aria-label="새롭게 디자인한 모바일 앱 화면 예시"[\s\S]*data-rankings-phone="true"[\s\S]*data-sigh-intensity-demo="true"/,
+  );
+  assert.doesNotMatch(html, /class="rankings-showcase"/);
 });
 
 test("keeps the prototype deployable and motion accessible", async () => {
@@ -86,6 +93,7 @@ test("keeps the prototype deployable and motion accessible", async () => {
   assert.match(landing, /data-team-cta="true"/);
   assert.match(styles, /prefers-reduced-motion:\s*reduce/);
   assert.match(styles, /--orange:\s*#ff6d2e/i);
+  assert.match(styles, /\.cinematic-story\s*\{[\s\S]*min-height:\s*255vh/);
   assert.match(packageJson, /"gsap"/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
 });
@@ -101,8 +109,8 @@ test("renders bundled map screenshots without the Vinext image proxy", async () 
   const response = await render();
   const html = await response.text();
 
-  assert.match(html, /src="\/maps\/seoul-overview\.png"/);
-  assert.match(html, /src="\/maps\/hongdae-detail\.png"/);
+  assert.match(html, /src="(?:\/landing-page\/|\/)?maps\/seoul-overview\.png"/);
+  assert.match(html, /src="(?:\/landing-page\/|\/)?maps\/hongdae-detail\.png"/);
   assert.doesNotMatch(html, /\/_vinext\/image\?url=%2Fmaps/i);
 });
 

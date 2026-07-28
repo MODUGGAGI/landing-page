@@ -19,7 +19,7 @@ export function AudienceGate({ isOpen, onChoose }: AudienceGateProps) {
         <span className="gate-breath gate-breath-two" />
       </div>
       <div className="gate-inner">
-        <p className="gate-kicker">내가 제일 힘들어</p>
+        <p className="gate-kicker">모두의 한숨</p>
         <h1>어떤 마음으로<br />여기에 왔나요?</h1>
         <div className="audience-choices">
           {audienceChoices.map((choice) => (

@@ -1,27 +1,25 @@
 import { peopleFeatures } from "./content";
-import { PhoneFrame, SighIntensityDemo } from "./ProductVisuals";
-import { RankingsBoard } from "./RankingsBoard";
+import { AppShowcase } from "./AppShowcase";
 
 export function UserContent() {
   return (
     <div className="mode-content user-content" data-mode-content="people">
-      <section className="editorial-section warm-section">
-        <div className="section-heading">
-          <p className="section-kicker">한숨이 필요한 순간</p>
-          <h2>긴 설명은 없어도 돼요.<br />지금의 숨이면 충분하니까.</h2>
+      <section className="editorial-section builder-intro">
+        <div className="builder-statement">
+          <h2><span>힘든 감정을 나누고 싶어도,</span><br />쉽게 말하기 어렵습니다.</h2>
+        </div>
+        <div className="builder-manifesto">
           <p>
-            힘들다는 말을 꺼낼 기운조차 없는 날, 한숨은 가장 짧고 솔직한 기록이 됩니다.
-            우리는 그 한숨을 경쟁시키지 않고, 지도 위에 조용히 머물게 합니다.
+            힘든 감정을 나누면 위로가 될 수 있지만, 주변 사람에게 직접 말하기는 부담스럽습니다.<br />
+            그래서 모두의 한숨은 익명 한숨과 짧은 고민을 남기고, 다른 사람의 마음을 구경한 뒤
+            자연스럽게 자신의 기록으로 이어지는 서비스를 만듭니다.
           </p>
         </div>
-        <div className="phone-gallery" aria-label="새롭게 디자인한 모바일 앱 화면 예시">
-          <PhoneFrame scene="overview" className="gallery-phone gallery-phone-overview" />
-          <PhoneFrame scene="map" className="gallery-phone gallery-phone-detail" />
-        </div>
-        <SighIntensityDemo />
       </section>
 
-      <RankingsBoard />
+      <section className="editorial-section warm-section">
+        <AppShowcase />
+      </section>
 
       <section className="feature-section paper-section">
         <div className="section-heading compact-heading">

@@ -116,9 +116,9 @@ export function LandingExperience() {
       <AudienceGate isOpen={!hasEntered} onChoose={chooseAudience} />
 
       <header className="site-header">
-        <a className="wordmark" href="#main-content" aria-label="내가 제일 힘들어 처음으로">
+        <a className="wordmark" href="#main-content" aria-label="모두의 한숨 처음으로">
           <span className="wordmark-pin" aria-hidden="true"><SighGlyph /></span>
-          <strong>내가 제일 힘들어</strong>
+          <strong>모두의 한숨</strong>
         </a>
         <div
           className="mode-switcher"
@@ -158,9 +158,9 @@ export function LandingExperience() {
         <section className="cinematic-story" id="story">
           <div className="cinematic-sticky">
             <div className="story-copy">
-              <p className="story-line">한 번의 숨이</p>
+              <p className="story-line">한번의 한숨이</p>
               <p className="story-line">하나의 핀이 되고</p>
-              <p className="story-line story-accent">우리 동네의 오늘이 됩니다.</p>
+              <p className="story-line story-accent">우리 동네를 밝혀줍니다</p>
             </div>
             <CinematicVisual />
           </div>
@@ -176,7 +176,7 @@ export function LandingExperience() {
             <a
               className="primary-cta"
               data-prototype-cta="true"
-              href="/prototype/sigh-map-prototype.html"
+              href="prototype/sigh-map-prototype.html"
             >
               프로토타입으로 한숨 남겨보기
               <span aria-hidden="true" />
@@ -197,7 +197,7 @@ export function LandingExperience() {
       </main>
 
       <footer className="site-footer">
-        <strong>내가 제일 힘들어</strong>
+        <strong>모두의 한숨</strong>
         <p>한숨은 통계가 아니라, 오늘을 버틴 사람의 흔적입니다.</p>
         <span>익명 한숨 지도 프로토타입</span>
       </footer>

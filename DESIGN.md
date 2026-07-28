@@ -1,4 +1,4 @@
-# 내가 제일 힘들어 Landing Design System
+# 모두의 한숨 Landing Design System
 
 ## 0. Research Log
 
